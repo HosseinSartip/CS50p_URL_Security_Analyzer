@@ -1,0 +1,6 @@
+# Example URLs for local experimentation
+https://example.com/
+https://example.com/login?next=%2Fdashboard
+http://alice:secret@example.com:8080/admin?redirect=https%3A%2F%2Fevil.example
+https://127.0.0.1:8443/admin?file=config.ini#debug
+https://xn--e1afmkfd.xn--p1ai/
