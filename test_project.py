@@ -102,3 +102,33 @@ def test_format_report():
     assert "example.com" in output
     assert "QUERY PARAMETERS" in output
     assert "SECURITY OBSERVATIONS" in output
+
+
+def test_find_encoding_patterns():
+    from project import find_encoding_patterns
+
+    findings = find_encoding_patterns("https://example.com/?a=%0d%0aSet-Cookie&b=%253C")
+    patterns = {item["pattern"] for item in findings}
+
+    assert {"%0D", "%0A", "%25"} <= patterns
+    assert find_encoding_patterns("https://example.com/") == []
+
+
+def test_classify_hostname_ipv6_loopback():
+    info = classify_hostname("::1")
+
+    assert info["type"] == "IPv6 address"
+    assert info["is_loopback"] is True
+
+
+def test_analyze_url_https_passes_and_http_warns():
+    secure = analyze_url("https://example.com/")
+    insecure = analyze_url("http://example.com/")
+
+    assert secure["observations"][0]["level"] == "PASS"
+    assert insecure["observations"][0]["level"] == "WARN"
+
+
+def test_classify_hostname_rejects_empty():
+    with pytest.raises(ValueError):
+        classify_hostname("")

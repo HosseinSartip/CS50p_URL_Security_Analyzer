@@ -1,46 +1,94 @@
 # URL Security Analyzer
 
-#### Video Demo: <UPLOAD YOUR 3-MINUTE YOUTUBE URL HERE>
+A **passive** command-line tool that parses a web URL and produces a security-focused report — without ever connecting to the target.
+Built as the final project for **Harvard's CS50P: Introduction to Programming with Python**.
 
-#### Description:
+![Python](https://img.shields.io/badge/python-3.10%2B-blue)
+![Dependencies](https://img.shields.io/badge/dependencies-stdlib%20only-brightgreen)
+![Tests](https://github.com/HosseinSartip/CS50p_URL_Security_Analyzer/actions/workflows/tests.yml/badge.svg)
+![License](https://img.shields.io/badge/license-MIT-green)
 
-URL Security Analyzer is a command-line Python application that parses and analyzes an absolute web URL without connecting to the destination. The goal of the project is educational: to demonstrate how Python can be used to parse URLs, classify hosts, inspect query parameters, detect selected encoding patterns, and produce a security-focused report.
+## Features
 
-The program accepts HTTP, HTTPS, WS, and WSS URLs. For each URL, it separates the scheme, hostname, port, username, password, path, query string, and fragment. It then performs additional passive checks on the hostname and query parameters. For example, it can identify localhost, loopback/private IP addresses, punycode labels, embedded credentials, non-default ports, and parameter names commonly seen in redirects, callback URLs, resource locations, or file paths.
+- Validates absolute `http`, `https`, `ws` and `wss` URLs and splits them into scheme, host, port, user-info, path, query and fragment.
+- Classifies the host with `ipaddress`: domain, IPv4/IPv6, private, loopback, link-local, multicast, `localhost`, punycode (IDN) and trailing-dot names.
+- Flags credentials embedded in the URL (`user:pass@host`) and non-default ports.
+- Reviews query parameters: names often tied to redirects, callbacks, file paths or commands (`redirect`, `next`, `url`, `file`, `cmd`…) and values starting with `javascript:`, `data:` or `vbscript:`.
+- Detects selected percent-encodings (`%00`, `%0D%0A`, `%3C`, `%22`, `%25`…), including possible double encoding.
+- Human-readable report or `--json` output for scripting.
+- **Fully passive:** no DNS lookups, HTTP requests, scanning or payloads. Safe to run on any string.
 
-The analyzer also reports a small set of percent-encoded patterns such as encoded NUL, line-feed, carriage-return, angle-bracket, quote, and percent characters. These patterns are deliberately treated as review signals rather than vulnerabilities. Encoding is context-dependent, and the presence of an encoded character does not prove that a target is exploitable.
-
-A core design decision was to make the application completely passive. The program does not perform DNS lookups, HTTP requests, crawling, port scanning, payload delivery, or exploitation. This keeps the project focused on URL parsing and deterministic analysis while making it safe to run against arbitrary strings and examples. It also makes the functions easy to test because their outputs do not depend on the network or a remote server.
-
-The project is organized into four main files:
-
-- `project.py` contains the application logic and command-line interface.
-- `test_project.py` contains automated tests for the custom functions.
-- `README.md` documents the purpose, design, usage, and limitations of the project.
-- `requirements.txt` documents external dependencies. This project intentionally uses only Python's standard library, so there are no third-party packages to install.
-
-The main analysis is divided into small functions. `validate_and_parse_url()` checks that the input is an absolute supported web URL and uses `urllib.parse` to parse it. `classify_hostname()` uses the `ipaddress` module to distinguish domains, IPv4, IPv6, and local/private address categories without making network requests. `analyze_query_parameters()` parses query parameters and flags names or values that deserve manual review. `find_encoding_patterns()` searches for selected percent-encoded sequences. `analyze_url()` combines those results into one structured report, and `format_report()` turns the structured result into a readable terminal report.
-
-Example usage:
+## Quick start
 
 ```bash
+git clone https://github.com/HosseinSartip/CS50p_URL_Security_Analyzer.git
+cd CS50p_URL_Security_Analyzer
 python project.py "https://example.com/login?next=%2Fdashboard"
 ```
 
-For machine-readable output:
+No packages to install — the analyzer uses only Python's standard library (3.10+).
+
+### JSON output
 
 ```bash
-python project.py "https://example.com/login?next=%2Fdashboard" --json
+python project.py "https://127.0.0.1:8443/admin?file=config.ini#debug" --json
 ```
 
-To run the test suite:
+## Example
+
+```text
+$ python project.py "http://alice:secret@example.com:8080/admin?redirect=https%3A%2F%2Fevil.example"
+...
+5. SECURITY OBSERVATIONS
+--------------------------------------------------------------------
+[WARN] HTTP is not encrypted like HTTPS/WSS; confidentiality and integrity depend on the surrounding environment.
+[WARN] The URL contains user-info credentials. URLs with credentials can leak through browser history, logs, referrers, screenshots, or copied text.
+[INFO] Non-default port detected: 8080. This is not inherently insecure.
+[INFO] Query string contains 1 parameter(s).
+[WARN] Potentially security-relevant parameter name(s): redirect. This is only a review signal, not proof of a vulnerability.
+```
+
+More inputs to try are in [`sample_urls.txt`](sample_urls.txt).
+
+## How it works
+
+| Function | Role |
+|---|---|
+| `validate_and_parse_url()` | Checks scheme, host and port; parses with `urllib.parse.urlsplit` |
+| `classify_hostname()` | Domain / IP / local-name classification via `ipaddress` |
+| `analyze_query_parameters()` | Flags sensitive parameter names and script/data-scheme values |
+| `find_encoding_patterns()` | Finds selected percent-encoded byte sequences |
+| `analyze_url()` | Combines everything into one structured report (`dict`) |
+| `format_report()` | Renders the report for the terminal |
+
+## Project structure
+
+```text
+├── project.py            # CLI and analysis logic
+├── test_project.py       # pytest suite
+├── sample_urls.txt       # example inputs
+├── requirements.txt      # runtime deps (none — stdlib only)
+├── requirements-dev.txt  # pytest
+└── .github/workflows/    # CI: tests on Python 3.10–3.13
+```
+
+## Running the tests
 
 ```bash
-pytest
+pip install -r requirements-dev.txt
+pytest -q
 ```
 
-The tests cover valid and invalid URLs, host classification, query analysis, credential detection, private/loopback addresses, fragments, and report generation.
+The suite covers valid and invalid URLs, host classification (IPv4, IPv6, private, loopback, punycode), query analysis, credential detection, encoding patterns, fragments and report rendering.
 
-A major limitation is that URL analysis alone cannot prove security properties. For example, a parameter named `redirect` does not prove an open redirect exists; a private IP does not automatically indicate a vulnerability; a punycode label does not mean a domain is malicious; and using HTTPS does not guarantee that an application is secure. A real assessment requires application context and often additional evidence such as HTTP responses, server configuration, authentication behavior, and application code.
+## Limitations
 
-For the CS50P final project, this application demonstrates input validation, decomposition into reusable functions, exception handling, standard-library usage, CLI design, structured data, JSON output, documentation, and automated testing with `pytest`.
+URL analysis alone cannot prove a vulnerability. A `redirect` parameter does not prove an open redirect, a private IP is often normal, a punycode domain is not automatically malicious, and HTTPS does not make an application secure. Treat every finding as a signal for manual, context-aware review.
+
+## CS50P
+
+This project demonstrates input validation, decomposition into testable functions, exception handling, standard-library usage, CLI design with `argparse`, structured JSON output and automated testing with `pytest`.
+
+## License
+
+[MIT](LICENSE) © 2026 Hossein Sartip
